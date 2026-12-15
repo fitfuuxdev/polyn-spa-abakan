@@ -29,8 +29,11 @@
 ## Проверка
 
 ```powershell
-multitool-node --skill websites site.cjs check index.html
+multitool-node --skill websites site.cjs check-directory .
+multitool-node --skill websites verify.cjs index.html --actions actions.json
 ```
+
+`actions.json` проверяет фильтр услуг, карточку процедуры, подготовку заявки, FAQ, галерею и конструктор ритуала на экранах 1440×900 и 390×844.
 
 ## Публикация
 
