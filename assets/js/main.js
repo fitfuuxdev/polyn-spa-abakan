@@ -223,10 +223,6 @@
   }
 
   const countEls = $$('[data-count]');
-  countEls.forEach((el) => {
-    const decimals = Number.parseInt(el.dataset.decimals || '0', 10);
-    if (!prefersReduced()) el.textContent = formatCounter(0, decimals);
-  });
   if ('IntersectionObserver' in window && !prefersReduced()) {
     const countObserver = new IntersectionObserver((entries, observer) => {
       entries.forEach((entry) => {
