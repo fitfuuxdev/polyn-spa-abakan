@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://fitfuuxdev.github.io/polyn-spa-abakan/sitemap.xml
