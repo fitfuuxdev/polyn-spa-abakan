@@ -14,7 +14,7 @@
   const header = $('#site-header');
   const scrollProgress = $('.scroll-progress span');
   const hero = $('.hero');
-  const heroArch = $('.hero__arch');
+  const heroArch = $('.hero__photo--main');
   const toast = $('#toast');
   let toastTimer = null;
 
@@ -35,7 +35,7 @@
       scrollProgress.style.width = `${max > 0 ? Math.max(0, Math.min(100, (y / max) * 100)) : 0}%`;
     }
     if (heroArch && window.innerWidth > 960 && !prefersReduced()) {
-      heroArch.style.translate = `0 ${Math.min(y * 0.045, 30).toFixed(1)}px`;
+      heroArch.style.translate = `0 ${Math.min(y * 0.04, 26).toFixed(1)}px`;
     }
   }
   window.addEventListener('scroll', onScroll, { passive: true });
@@ -843,12 +843,37 @@
 
   const galleryItems = $$('.gallery__item');
   const galleryFilters = $$('[data-gallery-filter]');
+  const galleryTrack = $('#gallery-track');
+  const galleryPrev = $('#gallery-prev');
+  const galleryNext = $('#gallery-next');
+  const galleryProgress = $('#gallery-progress');
   const lightboxImg = $('#lightbox-img');
   const lightboxCaption = $('#lightbox-caption');
   const lightboxCounter = $('#lightbox-counter');
   const lightboxPrev = $('#lightbox-prev');
   const lightboxNext = $('#lightbox-next');
   let lightboxIndex = 0;
+  let galleryDrag = null;
+  let gallerySuppressClick = false;
+
+  function galleryStep() {
+    if (!galleryTrack) return 420;
+    const firstVisible = galleryItems.find((item) => !item.hidden);
+    if (!firstVisible) return galleryTrack.clientWidth * 0.7;
+    const gap = Number.parseFloat(getComputedStyle(galleryTrack).columnGap || getComputedStyle(galleryTrack).gap || '18') || 18;
+    return firstVisible.getBoundingClientRect().width + gap;
+  }
+
+  function updateGalleryControls() {
+    if (!galleryTrack) return;
+    const max = Math.max(0, galleryTrack.scrollWidth - galleryTrack.clientWidth);
+    if (galleryPrev) galleryPrev.disabled = galleryTrack.scrollLeft <= 2;
+    if (galleryNext) galleryNext.disabled = galleryTrack.scrollLeft >= max - 2;
+    if (galleryProgress) {
+      const ratio = max <= 0 ? 1 : (galleryTrack.scrollLeft + galleryTrack.clientWidth) / galleryTrack.scrollWidth;
+      galleryProgress.style.width = `${Math.max(16, Math.min(100, ratio * 100))}%`;
+    }
+  }
 
   galleryFilters.forEach((button) => {
     button.addEventListener('click', () => {
@@ -861,8 +886,62 @@
       galleryItems.forEach((item) => {
         item.hidden = !(filter === 'all' || item.dataset.galleryCat === filter);
       });
+      if (galleryTrack) galleryTrack.scrollTo({ left: 0, behavior: 'auto' });
+      updateGalleryControls();
     });
   });
+
+  if (galleryTrack) {
+    if (galleryPrev) {
+      galleryPrev.addEventListener('click', () => {
+        galleryTrack.scrollBy({ left: -galleryStep(), behavior: prefersReduced() ? 'auto' : 'smooth' });
+      });
+    }
+    if (galleryNext) {
+      galleryNext.addEventListener('click', () => {
+        galleryTrack.scrollBy({ left: galleryStep(), behavior: prefersReduced() ? 'auto' : 'smooth' });
+      });
+    }
+    galleryTrack.addEventListener('scroll', () => {
+      window.requestAnimationFrame(updateGalleryControls);
+    }, { passive: true });
+    galleryTrack.addEventListener('pointerdown', (event) => {
+      if (event.pointerType !== 'mouse' || event.button !== 0) return;
+      galleryDrag = { x: event.clientX, left: galleryTrack.scrollLeft, id: event.pointerId, moved: false };
+      galleryTrack.classList.add('is-dragging');
+      if (galleryTrack.setPointerCapture) galleryTrack.setPointerCapture(event.pointerId);
+    });
+    galleryTrack.addEventListener('pointermove', (event) => {
+      if (!galleryDrag) return;
+      const dx = event.clientX - galleryDrag.x;
+      if (Math.abs(dx) > 5) galleryDrag.moved = true;
+      galleryTrack.scrollLeft = galleryDrag.left - dx;
+    });
+    const endGalleryDrag = (event) => {
+      if (!galleryDrag) return;
+      const current = galleryDrag;
+      galleryDrag = null;
+      galleryTrack.classList.remove('is-dragging');
+      if (galleryTrack.releasePointerCapture && event.pointerId !== undefined) {
+        try { galleryTrack.releasePointerCapture(current.id); } catch (error) {}
+      }
+      if (current.moved) {
+        gallerySuppressClick = true;
+        window.setTimeout(() => { gallerySuppressClick = false; }, 0);
+      }
+      updateGalleryControls();
+    };
+    galleryTrack.addEventListener('pointerup', endGalleryDrag);
+    galleryTrack.addEventListener('pointercancel', endGalleryDrag);
+    window.addEventListener('resize', updateGalleryControls);
+    if ('ResizeObserver' in window) {
+      const galleryObserver = new ResizeObserver(() => updateGalleryControls());
+      galleryObserver.observe(galleryTrack);
+    }
+    updateGalleryControls();
+    window.setTimeout(updateGalleryControls, 300);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(updateGalleryControls).catch(() => {});
+  }
 
   function renderLightbox(animate = true) {
     if (!lightboxImg || !galleryItems.length) return;
@@ -902,7 +981,10 @@
   }
 
   galleryItems.forEach((item, index) => {
-    item.addEventListener('click', () => openLightbox(index));
+    item.addEventListener('click', () => {
+      if (gallerySuppressClick) return;
+      openLightbox(index);
+    });
   });
 
   if (lightboxPrev) lightboxPrev.addEventListener('click', () => stepLightbox(-1));
@@ -936,131 +1018,166 @@
     });
   });
 
-  const reviewsTrack = $('#reviews-track');
+  const reviewStage = $('.reviews__stage');
+  const reviewQuote = $('#review-quote');
+  const reviewName = $('#review-name');
+  const reviewDate = $('#review-date');
+  const reviewInitials = $('#review-initials');
+  const reviewCounter = $('#review-counter');
   const reviewPrev = $('#review-prev');
   const reviewNext = $('#review-next');
-  const reviewsProgress = $('#reviews-progress');
-  const reviewsSlider = $('.reviews__slider');
-  let autoTimer = null;
-  let hoverPaused = false;
-  let autoPausedUntil = 0;
-  let dragState = null;
+  const reviewTabs = $$('.review-tab');
+  const reviews = [
+    {
+      name: 'Надежда С',
+      initials: 'НС',
+      theme: 'clay',
+      date: '29 мая 2026 · 2ГИС',
+      text: '«Впервые была на процедуре „Релакс головы“ — это такое наслаждение. Аромомасла и волшебные руки Светланы расслабляют и уносят в царство Морфея. За процедуру отдохнула, и все мысли вылетели из головы. Обязательно вернусь ещё!»'
+    },
+    {
+      name: 'Юлия Ладнюк',
+      initials: 'ЮЛ',
+      theme: 'honey',
+      date: '9 июня 2026 · 2ГИС',
+      text: '«Человек на своём месте, со своей философией. Подход мастера полностью соответствует слогану — бережно и нежно. Это не типовой массаж как в салонах „на потоке“, это индивидуальный подход и изучение каждого тела. Очень приятный интерьер, музыка и очень удобная кушетка».'
+    },
+    {
+      name: 'Юлия Решетникова',
+      initials: 'ЮР',
+      theme: 'sage',
+      date: '28 октября 2025 · 2ГИС',
+      text: '«У Светланы чудесные руки, от прикосновения которых ты просто улетаешь. Сходить расслабиться однозначно сюда».'
+    },
+    {
+      name: 'Наталья Колмакова',
+      initials: 'НК',
+      theme: 'plum',
+      date: '22 января 2025 · 2ГИС',
+      text: '«Такой тщательной, скрупулёзной работы и душевного отношения к клиентам, как у Светланы, ещё нужно поискать! После первого сеанса я спала как младенец, а каждый раз — ощущение, что тело как новое».'
+    },
+    {
+      name: 'Евгения Разживина',
+      initials: 'ЕР',
+      theme: 'clay',
+      date: '11 февраля 2026 · 2ГИС',
+      text: '«Иду на аромат и предвкушение блаженства... Массаж? Нет! Это настоящая терапия! Света, я многолетний и верный поклонник твоих волшебных ручек».'
+    },
+    {
+      name: 'Городской житель',
+      initials: 'ГЖ',
+      theme: 'honey',
+      date: '18 января 2026 · 2ГИС',
+      text: '«Ваше мастерство — это не просто массаж, это терапия тела и даже моего „я“. Спина в порядке, зажимы сняты, но эффект гораздо больше, чем снятый спазм или расслабление».'
+    },
+    {
+      name: 'Анна',
+      initials: 'А',
+      theme: 'sage',
+      date: '5 июня 2025 · 2ГИС',
+      text: '«Её нежные волшебные руки и волшебная энергетика подарили невероятное расслабление! Массаж лица и головы растопил весь стресс, а альгинатная маска — просто магия, лицо сияет!»'
+    }
+  ];
+  let reviewIndex = 0;
+  let reviewToken = 0;
+  let reviewAutoTimer = null;
+  let reviewHoverPaused = false;
+  let reviewPauseUntil = 0;
 
-  function reviewsStep() {
-    if (!reviewsTrack) return 320;
-    const card = $('.review-card', reviewsTrack);
-    if (!card) return 320;
-    const gap = Number.parseFloat(getComputedStyle(reviewsTrack).columnGap || getComputedStyle(reviewsTrack).gap || '18') || 18;
-    return card.getBoundingClientRect().width + gap;
+  function formatReviewNumber(index) {
+    const total = String(reviews.length).padStart(2, '0');
+    return `${String(index + 1).padStart(2, '0')} / ${total}`;
   }
 
-  function updateReviewsControls() {
-    if (!reviewsTrack) return;
-    const max = Math.max(0, reviewsTrack.scrollWidth - reviewsTrack.clientWidth);
-    if (reviewPrev) reviewPrev.disabled = reviewsTrack.scrollLeft <= 2;
-    if (reviewNext) reviewNext.disabled = reviewsTrack.scrollLeft >= max - 2;
-    if (reviewsProgress) {
-      const ratio = max <= 0 ? 1 : (reviewsTrack.scrollLeft + reviewsTrack.clientWidth) / reviewsTrack.scrollWidth;
-      reviewsProgress.style.width = `${Math.max(12, Math.min(100, ratio * 100))}%`;
+  function applyReview() {
+    const review = reviews[reviewIndex];
+    if (!review) return;
+    if (reviewQuote) reviewQuote.textContent = review.text;
+    if (reviewName) reviewName.textContent = review.name;
+    if (reviewDate) reviewDate.textContent = review.date;
+    if (reviewInitials) {
+      reviewInitials.textContent = review.initials;
+      reviewInitials.className = `avatar avatar--${review.theme}`;
+    }
+    if (reviewCounter) reviewCounter.textContent = formatReviewNumber(reviewIndex);
+    reviewTabs.forEach((tab) => {
+      const active = Number(tab.dataset.reviewIndex) === reviewIndex;
+      tab.classList.toggle('is-active', active);
+      tab.setAttribute('aria-pressed', String(active));
+    });
+  }
+
+  function showReview(index, animate = true) {
+    if (!reviews.length) return;
+    const nextIndex = ((index % reviews.length) + reviews.length) % reviews.length;
+    reviewIndex = nextIndex;
+    const token = ++reviewToken;
+    if (!reviewStage || !animate || prefersReduced()) {
+      if (reviewStage) reviewStage.classList.remove('is-swapping');
+      applyReview();
+      return;
+    }
+    reviewStage.classList.add('is-swapping');
+    window.setTimeout(() => {
+      if (token !== reviewToken) return;
+      applyReview();
+      reviewStage.classList.remove('is-swapping');
+    }, 220);
+  }
+
+  function pauseReviewAuto(ms = 14000) {
+    reviewPauseUntil = Date.now() + ms;
+  }
+
+  function stopReviewAuto() {
+    if (reviewAutoTimer) {
+      window.clearInterval(reviewAutoTimer);
+      reviewAutoTimer = null;
     }
   }
 
-  function stopReviewsAuto() {
-    if (autoTimer) {
-      window.clearInterval(autoTimer);
-      autoTimer = null;
-    }
+  function startReviewAuto() {
+    stopReviewAuto();
+    if (!reviewQuote || prefersReduced()) return;
+    reviewAutoTimer = window.setInterval(() => {
+      if (document.hidden || reviewHoverPaused || Date.now() < reviewPauseUntil) return;
+      showReview(reviewIndex + 1, true);
+    }, 7000);
   }
 
-  function startReviewsAuto() {
-    stopReviewsAuto();
-    if (!reviewsTrack || prefersReduced()) return;
-    autoTimer = window.setInterval(() => {
-      if (document.hidden || hoverPaused || Date.now() < autoPausedUntil) return;
-      const max = reviewsTrack.scrollWidth - reviewsTrack.clientWidth;
-      if (max <= 2) return;
-      if (reviewsTrack.scrollLeft >= max - 4) {
-        reviewsTrack.scrollTo({ left: 0, behavior: 'smooth' });
-      } else {
-        reviewsTrack.scrollBy({ left: reviewsStep(), behavior: 'smooth' });
-      }
-    }, 6500);
-  }
-
-  function pauseReviewsAuto(ms = 14000) {
-    autoPausedUntil = Date.now() + ms;
-  }
-
-  if (reviewsTrack) {
+  if (reviewQuote) {
+    applyReview();
+    reviewTabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        pauseReviewAuto();
+        showReview(Number(tab.dataset.reviewIndex), true);
+      });
+    });
     if (reviewPrev) {
       reviewPrev.addEventListener('click', () => {
-        pauseReviewsAuto();
-        reviewsTrack.scrollBy({ left: -reviewsStep(), behavior: prefersReduced() ? 'auto' : 'smooth' });
+        pauseReviewAuto();
+        showReview(reviewIndex - 1, true);
       });
     }
     if (reviewNext) {
       reviewNext.addEventListener('click', () => {
-        pauseReviewsAuto();
-        reviewsTrack.scrollBy({ left: reviewsStep(), behavior: prefersReduced() ? 'auto' : 'smooth' });
+        pauseReviewAuto();
+        showReview(reviewIndex + 1, true);
       });
     }
-    reviewsTrack.addEventListener('scroll', () => {
-      window.requestAnimationFrame(updateReviewsControls);
-    }, { passive: true });
-    window.addEventListener('resize', updateReviewsControls);
-
-    reviewsTrack.addEventListener('pointerdown', (event) => {
-      if (event.pointerType !== 'mouse' || event.button !== 0) return;
-      dragState = { x: event.clientX, left: reviewsTrack.scrollLeft, id: event.pointerId };
-      reviewsTrack.classList.add('is-dragging');
-      if (reviewsTrack.setPointerCapture) reviewsTrack.setPointerCapture(event.pointerId);
-      pauseReviewsAuto(12000);
-    });
-    reviewsTrack.addEventListener('pointermove', (event) => {
-      if (!dragState) return;
-      const dx = event.clientX - dragState.x;
-      reviewsTrack.scrollLeft = dragState.left - dx;
-    });
-    const endDrag = (event) => {
-      if (!dragState) return;
-      const id = dragState.id;
-      dragState = null;
-      reviewsTrack.classList.remove('is-dragging');
-      if (reviewsTrack.releasePointerCapture && event.pointerId !== undefined) {
-        try { reviewsTrack.releasePointerCapture(id); } catch (error) {}
-      }
-      updateReviewsControls();
-    };
-    reviewsTrack.addEventListener('pointerup', endDrag);
-    reviewsTrack.addEventListener('pointercancel', endDrag);
-    reviewsTrack.addEventListener('pointerleave', () => {
-      if (dragState) {
-        dragState = null;
-        reviewsTrack.classList.remove('is-dragging');
-      }
-    });
-
-    if (reviewsSlider) {
-      reviewsSlider.addEventListener('pointerenter', () => { hoverPaused = true; });
-      reviewsSlider.addEventListener('pointerleave', () => { hoverPaused = false; });
-      reviewsSlider.addEventListener('focusin', () => { hoverPaused = true; });
-      reviewsSlider.addEventListener('focusout', () => { hoverPaused = false; });
+    if (reviewStage) {
+      reviewStage.addEventListener('pointerenter', () => { reviewHoverPaused = true; });
+      reviewStage.addEventListener('pointerleave', () => { reviewHoverPaused = false; });
+      reviewStage.addEventListener('focusin', () => { reviewHoverPaused = true; });
+      reviewStage.addEventListener('focusout', () => { reviewHoverPaused = false; });
     }
-
-    if ('ResizeObserver' in window) {
-      const trackObserver = new ResizeObserver(() => updateReviewsControls());
-      trackObserver.observe(reviewsTrack);
-    }
-    updateReviewsControls();
-    window.setTimeout(updateReviewsControls, 300);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(updateReviewsControls).catch(() => {});
-    startReviewsAuto();
+    startReviewAuto();
   }
 
   if (typeof reducedMotion.addEventListener === 'function') {
     reducedMotion.addEventListener('change', () => {
-      if (prefersReduced()) stopReviewsAuto();
-      else startReviewsAuto();
+      if (prefersReduced()) stopReviewAuto();
+      else startReviewAuto();
     });
   }
 
