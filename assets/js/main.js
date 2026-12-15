@@ -6,12 +6,15 @@
   const body = document.body;
   const root = document.documentElement;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
   const prefersReduced = () => reducedMotion.matches;
   const formatNumber = (value) => value.toLocaleString('ru-RU');
   const formatPrice = (value) => `${formatNumber(value)}\u00A0₽`;
 
   const header = $('#site-header');
   const scrollProgress = $('.scroll-progress span');
+  const hero = $('.hero');
+  const heroArch = $('.hero__arch');
   const toast = $('#toast');
   let toastTimer = null;
 
@@ -30,6 +33,9 @@
     const max = doc.scrollHeight - window.innerHeight;
     if (scrollProgress) {
       scrollProgress.style.width = `${max > 0 ? Math.max(0, Math.min(100, (y / max) * 100)) : 0}%`;
+    }
+    if (heroArch && window.innerWidth > 960 && !prefersReduced()) {
+      heroArch.style.translate = `0 ${Math.min(y * 0.045, 30).toFixed(1)}px`;
     }
   }
   window.addEventListener('scroll', onScroll, { passive: true });
@@ -89,6 +95,90 @@
     });
   }
 
+  if (finePointer.matches && !prefersReduced()) {
+    const cursor = $('.cursor');
+    if (cursor) {
+      const cursorLabel = $('.cursor__label', cursor);
+      let targetX = window.innerWidth / 2;
+      let targetY = window.innerHeight / 2;
+      let currentX = targetX;
+      let currentY = targetY;
+      let active = false;
+      let rafId = null;
+
+      const interactiveSelector = 'a, button, input, select, textarea, [data-cursor]';
+
+      const cursorTick = () => {
+        currentX += (targetX - currentX) * 0.22;
+        currentY += (targetY - currentY) * 0.22;
+        cursor.style.left = `${currentX.toFixed(1)}px`;
+        cursor.style.top = `${currentY.toFixed(1)}px`;
+        rafId = window.requestAnimationFrame(cursorTick);
+      };
+
+      document.addEventListener('pointermove', (event) => {
+        if (event.pointerType === 'touch' || prefersReduced()) return;
+        targetX = event.clientX;
+        targetY = event.clientY;
+        if (!active) {
+          active = true;
+          cursor.classList.add('is-active');
+          if (!rafId) rafId = window.requestAnimationFrame(cursorTick);
+        }
+        const target = event.target instanceof Element ? event.target.closest(interactiveSelector) : null;
+        const label = target && target.dataset ? target.dataset.cursor : '';
+        cursor.classList.toggle('is-hover', Boolean(target) && !label);
+        cursor.classList.toggle('is-label', Boolean(label));
+        if (label && cursorLabel) cursorLabel.textContent = label;
+      }, { passive: true });
+
+      document.addEventListener('pointerleave', () => {
+        active = false;
+        cursor.classList.remove('is-active');
+      });
+    }
+  }
+
+  if (finePointer.matches && !prefersReduced()) {
+    $$('.magnetic').forEach((el) => {
+      el.addEventListener('pointermove', (event) => {
+        if (prefersReduced()) return;
+        const rect = el.getBoundingClientRect();
+        const x = (event.clientX - rect.left - rect.width / 2) / rect.width;
+        const y = (event.clientY - rect.top - rect.height / 2) / rect.height;
+        el.style.transform = `translate(${(x * 6).toFixed(1)}px, ${(y * 4).toFixed(1)}px)`;
+      }, { passive: true });
+      el.addEventListener('pointerleave', () => {
+        el.style.transform = '';
+      });
+    });
+
+    $$('.tilt, .gallery__item').forEach((el) => {
+      el.addEventListener('pointermove', (event) => {
+        if (prefersReduced()) return;
+        const rect = el.getBoundingClientRect();
+        const x = (event.clientX - rect.left) / rect.width - 0.5;
+        const y = (event.clientY - rect.top) / rect.height - 0.5;
+        const strength = el.classList.contains('gallery__item') ? 2.4 : 4.2;
+        el.style.setProperty('--ry', `${(x * strength * 2).toFixed(2)}deg`);
+        el.style.setProperty('--rx', `${(-y * strength * 2).toFixed(2)}deg`);
+      }, { passive: true });
+      el.addEventListener('pointerleave', () => {
+        el.style.setProperty('--rx', '0deg');
+        el.style.setProperty('--ry', '0deg');
+      });
+    });
+  }
+
+  if (hero && finePointer.matches) {
+    hero.addEventListener('pointermove', (event) => {
+      if (event.pointerType === 'touch' || prefersReduced()) return;
+      const rect = hero.getBoundingClientRect();
+      hero.style.setProperty('--mx', `${(((event.clientX - rect.left) / rect.width) * 100).toFixed(1)}%`);
+      hero.style.setProperty('--my', `${(((event.clientY - rect.top) / rect.height) * 100).toFixed(1)}%`);
+    }, { passive: true });
+  }
+
   const revealEls = $$('[data-reveal]');
   if ('IntersectionObserver' in window && !prefersReduced()) {
     const revealObserver = new IntersectionObserver((entries, observer) => {
@@ -104,10 +194,81 @@
     revealEls.forEach((el) => el.classList.add('is-visible'));
   }
 
+  function formatCounter(value, decimals) {
+    return value.toLocaleString('ru-RU', {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals
+    });
+  }
+
+  function animateCounter(el) {
+    const target = Number.parseFloat(el.dataset.count || '0');
+    const decimals = Number.parseInt(el.dataset.decimals || '0', 10);
+    const duration = 1500;
+    const startTime = performance.now();
+
+    if (prefersReduced() || !Number.isFinite(target)) {
+      el.textContent = formatCounter(target || 0, decimals);
+      return;
+    }
+
+    const step = (now) => {
+      const progress = Math.min(1, (now - startTime) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      el.textContent = formatCounter(target * eased, decimals);
+      if (progress < 1) window.requestAnimationFrame(step);
+      else el.textContent = formatCounter(target, decimals);
+    };
+    window.requestAnimationFrame(step);
+  }
+
+  const countEls = $$('[data-count]');
+  countEls.forEach((el) => {
+    const decimals = Number.parseInt(el.dataset.decimals || '0', 10);
+    if (!prefersReduced()) el.textContent = formatCounter(0, decimals);
+  });
+  if ('IntersectionObserver' in window && !prefersReduced()) {
+    const countObserver = new IntersectionObserver((entries, observer) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          animateCounter(entry.target);
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.35 });
+    countEls.forEach((el) => countObserver.observe(el));
+  } else {
+    countEls.forEach((el) => {
+      const target = Number.parseFloat(el.dataset.count || '0');
+      const decimals = Number.parseInt(el.dataset.decimals || '0', 10);
+      el.textContent = formatCounter(target || 0, decimals);
+    });
+  }
+
+  function scrollToSelector(selector) {
+    const target = $(selector);
+    if (!target) return;
+    const offset = window.innerWidth <= 767 ? 76 : 94;
+    const top = target.getBoundingClientRect().top + window.scrollY - offset;
+    window.scrollTo({ top, behavior: prefersReduced() ? 'auto' : 'smooth' });
+  }
+
+  $$('[data-scroll-to]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const selector = el.dataset.scrollTo;
+      if (!selector) return;
+      if (body.classList.contains('menu-open')) closeMenu(false);
+      scrollToSelector(selector);
+    });
+  });
+
   const serviceRows = $$('.service-row');
   const serviceItems = $$('.service-item');
   const serviceFilters = $$('[data-filter]');
   const visibleCount = $('[data-visible-count]');
+  const servicePreview = $('#service-preview');
+  let previewRaf = null;
+  let lastPreviewPos = { x: 0, y: 0 };
 
   const serviceInfo = {};
   serviceRows.forEach((row) => {
@@ -145,8 +306,46 @@
         }
       });
       if (visibleCount) visibleCount.textContent = String(shown);
+      if (servicePreview) servicePreview.classList.remove('is-visible');
     });
   });
+
+  function positionPreview(x, y) {
+    lastPreviewPos = { x, y };
+    if (!servicePreview) return;
+    if (previewRaf) return;
+    previewRaf = window.requestAnimationFrame(() => {
+      previewRaf = null;
+      servicePreview.style.left = `${lastPreviewPos.x}px`;
+      servicePreview.style.top = `${lastPreviewPos.y}px`;
+    });
+  }
+
+  if (servicePreview && finePointer.matches && !prefersReduced()) {
+    const previewImg = $('img', servicePreview);
+    const previewCaption = $('span', servicePreview);
+    serviceRows.forEach((row) => {
+      row.addEventListener('pointerenter', (event) => {
+        if (event.pointerType !== 'mouse' || row.offsetParent === null) return;
+        const info = serviceInfo[row.dataset.id];
+        if (!info) return;
+        if (previewImg) previewImg.src = info.img;
+        if (previewCaption) previewCaption.textContent = info.title;
+        positionPreview(event.clientX, event.clientY);
+        servicePreview.classList.add('is-visible');
+      });
+      row.addEventListener('pointermove', (event) => {
+        if (event.pointerType !== 'mouse') return;
+        positionPreview(event.clientX, event.clientY);
+      }, { passive: true });
+      row.addEventListener('pointerleave', () => {
+        servicePreview.classList.remove('is-visible');
+      });
+    });
+    window.addEventListener('scroll', () => {
+      servicePreview.classList.remove('is-visible');
+    }, { passive: true });
+  }
 
   const dialogs = $$('dialog');
   const serviceDialog = $('#service-dialog');
@@ -687,9 +886,11 @@
   }
 
   function openLightbox(index) {
-    if (!lightbox || !galleryItems.length) return;
+    if (!lightbox) return;
     lightboxIndex = ((index % galleryItems.length) + galleryItems.length) % galleryItems.length;
-    if (!lightbox.open) lightbox.showModal();
+    if (!lightbox.open) {
+      lightbox.showModal();
+    }
     renderLightbox(false);
     syncModalState();
   }
@@ -734,6 +935,134 @@
       button.setAttribute('aria-expanded', String(!isOpen));
     });
   });
+
+  const reviewsTrack = $('#reviews-track');
+  const reviewPrev = $('#review-prev');
+  const reviewNext = $('#review-next');
+  const reviewsProgress = $('#reviews-progress');
+  const reviewsSlider = $('.reviews__slider');
+  let autoTimer = null;
+  let hoverPaused = false;
+  let autoPausedUntil = 0;
+  let dragState = null;
+
+  function reviewsStep() {
+    if (!reviewsTrack) return 320;
+    const card = $('.review-card', reviewsTrack);
+    if (!card) return 320;
+    const gap = Number.parseFloat(getComputedStyle(reviewsTrack).columnGap || getComputedStyle(reviewsTrack).gap || '18') || 18;
+    return card.getBoundingClientRect().width + gap;
+  }
+
+  function updateReviewsControls() {
+    if (!reviewsTrack) return;
+    const max = Math.max(0, reviewsTrack.scrollWidth - reviewsTrack.clientWidth);
+    if (reviewPrev) reviewPrev.disabled = reviewsTrack.scrollLeft <= 2;
+    if (reviewNext) reviewNext.disabled = reviewsTrack.scrollLeft >= max - 2;
+    if (reviewsProgress) {
+      const ratio = max <= 0 ? 1 : (reviewsTrack.scrollLeft + reviewsTrack.clientWidth) / reviewsTrack.scrollWidth;
+      reviewsProgress.style.width = `${Math.max(12, Math.min(100, ratio * 100))}%`;
+    }
+  }
+
+  function stopReviewsAuto() {
+    if (autoTimer) {
+      window.clearInterval(autoTimer);
+      autoTimer = null;
+    }
+  }
+
+  function startReviewsAuto() {
+    stopReviewsAuto();
+    if (!reviewsTrack || prefersReduced()) return;
+    autoTimer = window.setInterval(() => {
+      if (document.hidden || hoverPaused || Date.now() < autoPausedUntil) return;
+      const max = reviewsTrack.scrollWidth - reviewsTrack.clientWidth;
+      if (max <= 2) return;
+      if (reviewsTrack.scrollLeft >= max - 4) {
+        reviewsTrack.scrollTo({ left: 0, behavior: 'smooth' });
+      } else {
+        reviewsTrack.scrollBy({ left: reviewsStep(), behavior: 'smooth' });
+      }
+    }, 6500);
+  }
+
+  function pauseReviewsAuto(ms = 14000) {
+    autoPausedUntil = Date.now() + ms;
+  }
+
+  if (reviewsTrack) {
+    if (reviewPrev) {
+      reviewPrev.addEventListener('click', () => {
+        pauseReviewsAuto();
+        reviewsTrack.scrollBy({ left: -reviewsStep(), behavior: prefersReduced() ? 'auto' : 'smooth' });
+      });
+    }
+    if (reviewNext) {
+      reviewNext.addEventListener('click', () => {
+        pauseReviewsAuto();
+        reviewsTrack.scrollBy({ left: reviewsStep(), behavior: prefersReduced() ? 'auto' : 'smooth' });
+      });
+    }
+    reviewsTrack.addEventListener('scroll', () => {
+      window.requestAnimationFrame(updateReviewsControls);
+    }, { passive: true });
+    window.addEventListener('resize', updateReviewsControls);
+
+    reviewsTrack.addEventListener('pointerdown', (event) => {
+      if (event.pointerType !== 'mouse' || event.button !== 0) return;
+      dragState = { x: event.clientX, left: reviewsTrack.scrollLeft, id: event.pointerId };
+      reviewsTrack.classList.add('is-dragging');
+      if (reviewsTrack.setPointerCapture) reviewsTrack.setPointerCapture(event.pointerId);
+      pauseReviewsAuto(12000);
+    });
+    reviewsTrack.addEventListener('pointermove', (event) => {
+      if (!dragState) return;
+      const dx = event.clientX - dragState.x;
+      reviewsTrack.scrollLeft = dragState.left - dx;
+    });
+    const endDrag = (event) => {
+      if (!dragState) return;
+      const id = dragState.id;
+      dragState = null;
+      reviewsTrack.classList.remove('is-dragging');
+      if (reviewsTrack.releasePointerCapture && event.pointerId !== undefined) {
+        try { reviewsTrack.releasePointerCapture(id); } catch (error) {}
+      }
+      updateReviewsControls();
+    };
+    reviewsTrack.addEventListener('pointerup', endDrag);
+    reviewsTrack.addEventListener('pointercancel', endDrag);
+    reviewsTrack.addEventListener('pointerleave', () => {
+      if (dragState) {
+        dragState = null;
+        reviewsTrack.classList.remove('is-dragging');
+      }
+    });
+
+    if (reviewsSlider) {
+      reviewsSlider.addEventListener('pointerenter', () => { hoverPaused = true; });
+      reviewsSlider.addEventListener('pointerleave', () => { hoverPaused = false; });
+      reviewsSlider.addEventListener('focusin', () => { hoverPaused = true; });
+      reviewsSlider.addEventListener('focusout', () => { hoverPaused = false; });
+    }
+
+    if ('ResizeObserver' in window) {
+      const trackObserver = new ResizeObserver(() => updateReviewsControls());
+      trackObserver.observe(reviewsTrack);
+    }
+    updateReviewsControls();
+    window.setTimeout(updateReviewsControls, 300);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(updateReviewsControls).catch(() => {});
+    startReviewsAuto();
+  }
+
+  if (typeof reducedMotion.addEventListener === 'function') {
+    reducedMotion.addEventListener('change', () => {
+      if (prefersReduced()) stopReviewsAuto();
+      else startReviewsAuto();
+    });
+  }
 
   const navSections = ['rituals', 'builder', 'master', 'gallery', 'reviews', 'contacts']
     .map((id) => document.getElementById(id))
