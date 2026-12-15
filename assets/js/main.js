@@ -6,15 +6,12 @@
   const body = document.body;
   const root = document.documentElement;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
   const prefersReduced = () => reducedMotion.matches;
   const formatNumber = (value) => value.toLocaleString('ru-RU');
   const formatPrice = (value) => `${formatNumber(value)}\u00A0₽`;
 
   const header = $('#site-header');
   const scrollProgress = $('.scroll-progress span');
-  const hero = $('.hero');
-  const heroArch = $('.hero__photo--main');
   const toast = $('#toast');
   let toastTimer = null;
 
@@ -33,9 +30,6 @@
     const max = doc.scrollHeight - window.innerHeight;
     if (scrollProgress) {
       scrollProgress.style.width = `${max > 0 ? Math.max(0, Math.min(100, (y / max) * 100)) : 0}%`;
-    }
-    if (heroArch && window.innerWidth > 960 && !prefersReduced()) {
-      heroArch.style.translate = `0 ${Math.min(y * 0.04, 26).toFixed(1)}px`;
     }
   }
   window.addEventListener('scroll', onScroll, { passive: true });
@@ -95,90 +89,6 @@
     });
   }
 
-  if (finePointer.matches && !prefersReduced()) {
-    const cursor = $('.cursor');
-    if (cursor) {
-      const cursorLabel = $('.cursor__label', cursor);
-      let targetX = window.innerWidth / 2;
-      let targetY = window.innerHeight / 2;
-      let currentX = targetX;
-      let currentY = targetY;
-      let active = false;
-      let rafId = null;
-
-      const interactiveSelector = 'a, button, input, select, textarea, [data-cursor]';
-
-      const cursorTick = () => {
-        currentX += (targetX - currentX) * 0.22;
-        currentY += (targetY - currentY) * 0.22;
-        cursor.style.left = `${currentX.toFixed(1)}px`;
-        cursor.style.top = `${currentY.toFixed(1)}px`;
-        rafId = window.requestAnimationFrame(cursorTick);
-      };
-
-      document.addEventListener('pointermove', (event) => {
-        if (event.pointerType === 'touch' || prefersReduced()) return;
-        targetX = event.clientX;
-        targetY = event.clientY;
-        if (!active) {
-          active = true;
-          cursor.classList.add('is-active');
-          if (!rafId) rafId = window.requestAnimationFrame(cursorTick);
-        }
-        const target = event.target instanceof Element ? event.target.closest(interactiveSelector) : null;
-        const label = target && target.dataset ? target.dataset.cursor : '';
-        cursor.classList.toggle('is-hover', Boolean(target) && !label);
-        cursor.classList.toggle('is-label', Boolean(label));
-        if (label && cursorLabel) cursorLabel.textContent = label;
-      }, { passive: true });
-
-      document.addEventListener('pointerleave', () => {
-        active = false;
-        cursor.classList.remove('is-active');
-      });
-    }
-  }
-
-  if (finePointer.matches && !prefersReduced()) {
-    $$('.magnetic').forEach((el) => {
-      el.addEventListener('pointermove', (event) => {
-        if (prefersReduced()) return;
-        const rect = el.getBoundingClientRect();
-        const x = (event.clientX - rect.left - rect.width / 2) / rect.width;
-        const y = (event.clientY - rect.top - rect.height / 2) / rect.height;
-        el.style.transform = `translate(${(x * 6).toFixed(1)}px, ${(y * 4).toFixed(1)}px)`;
-      }, { passive: true });
-      el.addEventListener('pointerleave', () => {
-        el.style.transform = '';
-      });
-    });
-
-    $$('.tilt, .gallery__item').forEach((el) => {
-      el.addEventListener('pointermove', (event) => {
-        if (prefersReduced()) return;
-        const rect = el.getBoundingClientRect();
-        const x = (event.clientX - rect.left) / rect.width - 0.5;
-        const y = (event.clientY - rect.top) / rect.height - 0.5;
-        const strength = el.classList.contains('gallery__item') ? 2.4 : 4.2;
-        el.style.setProperty('--ry', `${(x * strength * 2).toFixed(2)}deg`);
-        el.style.setProperty('--rx', `${(-y * strength * 2).toFixed(2)}deg`);
-      }, { passive: true });
-      el.addEventListener('pointerleave', () => {
-        el.style.setProperty('--rx', '0deg');
-        el.style.setProperty('--ry', '0deg');
-      });
-    });
-  }
-
-  if (hero && finePointer.matches) {
-    hero.addEventListener('pointermove', (event) => {
-      if (event.pointerType === 'touch' || prefersReduced()) return;
-      const rect = hero.getBoundingClientRect();
-      hero.style.setProperty('--mx', `${(((event.clientX - rect.left) / rect.width) * 100).toFixed(1)}%`);
-      hero.style.setProperty('--my', `${(((event.clientY - rect.top) / rect.height) * 100).toFixed(1)}%`);
-    }, { passive: true });
-  }
-
   const revealEls = $$('[data-reveal]');
   if ('IntersectionObserver' in window && !prefersReduced()) {
     const revealObserver = new IntersectionObserver((entries, observer) => {
@@ -194,81 +104,10 @@
     revealEls.forEach((el) => el.classList.add('is-visible'));
   }
 
-  function formatCounter(value, decimals) {
-    return value.toLocaleString('ru-RU', {
-      minimumFractionDigits: decimals,
-      maximumFractionDigits: decimals
-    });
-  }
-
-  function animateCounter(el) {
-    const target = Number.parseFloat(el.dataset.count || '0');
-    const decimals = Number.parseInt(el.dataset.decimals || '0', 10);
-    const duration = 1500;
-    const startTime = performance.now();
-
-    if (prefersReduced() || !Number.isFinite(target)) {
-      el.textContent = formatCounter(target || 0, decimals);
-      return;
-    }
-
-    const step = (now) => {
-      const progress = Math.min(1, (now - startTime) / duration);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      el.textContent = formatCounter(target * eased, decimals);
-      if (progress < 1) window.requestAnimationFrame(step);
-      else el.textContent = formatCounter(target, decimals);
-    };
-    window.requestAnimationFrame(step);
-  }
-
-  const countEls = $$('[data-count]');
-  countEls.forEach((el) => {
-    const decimals = Number.parseInt(el.dataset.decimals || '0', 10);
-    if (!prefersReduced()) el.textContent = formatCounter(0, decimals);
-  });
-  if ('IntersectionObserver' in window && !prefersReduced()) {
-    const countObserver = new IntersectionObserver((entries, observer) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          animateCounter(entry.target);
-          observer.unobserve(entry.target);
-        }
-      });
-    }, { threshold: 0.35 });
-    countEls.forEach((el) => countObserver.observe(el));
-  } else {
-    countEls.forEach((el) => {
-      const target = Number.parseFloat(el.dataset.count || '0');
-      const decimals = Number.parseInt(el.dataset.decimals || '0', 10);
-      el.textContent = formatCounter(target || 0, decimals);
-    });
-  }
-
-  function scrollToSelector(selector) {
-    const target = $(selector);
-    if (!target) return;
-    const offset = window.innerWidth <= 767 ? 76 : 94;
-    const top = target.getBoundingClientRect().top + window.scrollY - offset;
-    window.scrollTo({ top, behavior: prefersReduced() ? 'auto' : 'smooth' });
-  }
-
-  $$('[data-scroll-to]').forEach((el) => {
-    el.addEventListener('click', () => {
-      const selector = el.dataset.scrollTo;
-      if (!selector) return;
-      if (body.classList.contains('menu-open')) closeMenu(false);
-      scrollToSelector(selector);
-    });
-  });
-
   const serviceRows = $$('.service-row');
   const serviceItems = $$('.service-item');
   const serviceFilters = $$('[data-filter]');
   const visibleCount = $('[data-visible-count]');
-  const servicePreview = $('#service-preview');
-  let previewRaf = null;
-  let lastPreviewPos = { x: 0, y: 0 };
 
   const serviceInfo = {};
   serviceRows.forEach((row) => {
@@ -306,46 +145,8 @@
         }
       });
       if (visibleCount) visibleCount.textContent = String(shown);
-      if (servicePreview) servicePreview.classList.remove('is-visible');
     });
   });
-
-  function positionPreview(x, y) {
-    lastPreviewPos = { x, y };
-    if (!servicePreview) return;
-    if (previewRaf) return;
-    previewRaf = window.requestAnimationFrame(() => {
-      previewRaf = null;
-      servicePreview.style.left = `${lastPreviewPos.x}px`;
-      servicePreview.style.top = `${lastPreviewPos.y}px`;
-    });
-  }
-
-  if (servicePreview && finePointer.matches && !prefersReduced()) {
-    const previewImg = $('img', servicePreview);
-    const previewCaption = $('span', servicePreview);
-    serviceRows.forEach((row) => {
-      row.addEventListener('pointerenter', (event) => {
-        if (event.pointerType !== 'mouse' || row.offsetParent === null) return;
-        const info = serviceInfo[row.dataset.id];
-        if (!info) return;
-        if (previewImg) previewImg.src = info.img;
-        if (previewCaption) previewCaption.textContent = info.title;
-        positionPreview(event.clientX, event.clientY);
-        servicePreview.classList.add('is-visible');
-      });
-      row.addEventListener('pointermove', (event) => {
-        if (event.pointerType !== 'mouse') return;
-        positionPreview(event.clientX, event.clientY);
-      }, { passive: true });
-      row.addEventListener('pointerleave', () => {
-        servicePreview.classList.remove('is-visible');
-      });
-    });
-    window.addEventListener('scroll', () => {
-      servicePreview.classList.remove('is-visible');
-    }, { passive: true });
-  }
 
   const dialogs = $$('dialog');
   const serviceDialog = $('#service-dialog');
@@ -843,37 +644,12 @@
 
   const galleryItems = $$('.gallery__item');
   const galleryFilters = $$('[data-gallery-filter]');
-  const galleryTrack = $('#gallery-track');
-  const galleryPrev = $('#gallery-prev');
-  const galleryNext = $('#gallery-next');
-  const galleryProgress = $('#gallery-progress');
   const lightboxImg = $('#lightbox-img');
   const lightboxCaption = $('#lightbox-caption');
   const lightboxCounter = $('#lightbox-counter');
   const lightboxPrev = $('#lightbox-prev');
   const lightboxNext = $('#lightbox-next');
   let lightboxIndex = 0;
-  let galleryDrag = null;
-  let gallerySuppressClick = false;
-
-  function galleryStep() {
-    if (!galleryTrack) return 420;
-    const firstVisible = galleryItems.find((item) => !item.hidden);
-    if (!firstVisible) return galleryTrack.clientWidth * 0.7;
-    const gap = Number.parseFloat(getComputedStyle(galleryTrack).columnGap || getComputedStyle(galleryTrack).gap || '18') || 18;
-    return firstVisible.getBoundingClientRect().width + gap;
-  }
-
-  function updateGalleryControls() {
-    if (!galleryTrack) return;
-    const max = Math.max(0, galleryTrack.scrollWidth - galleryTrack.clientWidth);
-    if (galleryPrev) galleryPrev.disabled = galleryTrack.scrollLeft <= 2;
-    if (galleryNext) galleryNext.disabled = galleryTrack.scrollLeft >= max - 2;
-    if (galleryProgress) {
-      const ratio = max <= 0 ? 1 : (galleryTrack.scrollLeft + galleryTrack.clientWidth) / galleryTrack.scrollWidth;
-      galleryProgress.style.width = `${Math.max(16, Math.min(100, ratio * 100))}%`;
-    }
-  }
 
   galleryFilters.forEach((button) => {
     button.addEventListener('click', () => {
@@ -886,62 +662,8 @@
       galleryItems.forEach((item) => {
         item.hidden = !(filter === 'all' || item.dataset.galleryCat === filter);
       });
-      if (galleryTrack) galleryTrack.scrollTo({ left: 0, behavior: 'auto' });
-      updateGalleryControls();
     });
   });
-
-  if (galleryTrack) {
-    if (galleryPrev) {
-      galleryPrev.addEventListener('click', () => {
-        galleryTrack.scrollBy({ left: -galleryStep(), behavior: prefersReduced() ? 'auto' : 'smooth' });
-      });
-    }
-    if (galleryNext) {
-      galleryNext.addEventListener('click', () => {
-        galleryTrack.scrollBy({ left: galleryStep(), behavior: prefersReduced() ? 'auto' : 'smooth' });
-      });
-    }
-    galleryTrack.addEventListener('scroll', () => {
-      window.requestAnimationFrame(updateGalleryControls);
-    }, { passive: true });
-    galleryTrack.addEventListener('pointerdown', (event) => {
-      if (event.pointerType !== 'mouse' || event.button !== 0) return;
-      galleryDrag = { x: event.clientX, left: galleryTrack.scrollLeft, id: event.pointerId, moved: false };
-      galleryTrack.classList.add('is-dragging');
-      if (galleryTrack.setPointerCapture) galleryTrack.setPointerCapture(event.pointerId);
-    });
-    galleryTrack.addEventListener('pointermove', (event) => {
-      if (!galleryDrag) return;
-      const dx = event.clientX - galleryDrag.x;
-      if (Math.abs(dx) > 5) galleryDrag.moved = true;
-      galleryTrack.scrollLeft = galleryDrag.left - dx;
-    });
-    const endGalleryDrag = (event) => {
-      if (!galleryDrag) return;
-      const current = galleryDrag;
-      galleryDrag = null;
-      galleryTrack.classList.remove('is-dragging');
-      if (galleryTrack.releasePointerCapture && event.pointerId !== undefined) {
-        try { galleryTrack.releasePointerCapture(current.id); } catch (error) {}
-      }
-      if (current.moved) {
-        gallerySuppressClick = true;
-        window.setTimeout(() => { gallerySuppressClick = false; }, 0);
-      }
-      updateGalleryControls();
-    };
-    galleryTrack.addEventListener('pointerup', endGalleryDrag);
-    galleryTrack.addEventListener('pointercancel', endGalleryDrag);
-    window.addEventListener('resize', updateGalleryControls);
-    if ('ResizeObserver' in window) {
-      const galleryObserver = new ResizeObserver(() => updateGalleryControls());
-      galleryObserver.observe(galleryTrack);
-    }
-    updateGalleryControls();
-    window.setTimeout(updateGalleryControls, 300);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(updateGalleryControls).catch(() => {});
-  }
 
   function renderLightbox(animate = true) {
     if (!lightboxImg || !galleryItems.length) return;
@@ -965,11 +687,9 @@
   }
 
   function openLightbox(index) {
-    if (!lightbox) return;
+    if (!lightbox || !galleryItems.length) return;
     lightboxIndex = ((index % galleryItems.length) + galleryItems.length) % galleryItems.length;
-    if (!lightbox.open) {
-      lightbox.showModal();
-    }
+    if (!lightbox.open) lightbox.showModal();
     renderLightbox(false);
     syncModalState();
   }
@@ -981,10 +701,7 @@
   }
 
   galleryItems.forEach((item, index) => {
-    item.addEventListener('click', () => {
-      if (gallerySuppressClick) return;
-      openLightbox(index);
-    });
+    item.addEventListener('click', () => openLightbox(index));
   });
 
   if (lightboxPrev) lightboxPrev.addEventListener('click', () => stepLightbox(-1));
@@ -1017,169 +734,6 @@
       button.setAttribute('aria-expanded', String(!isOpen));
     });
   });
-
-  const reviewStage = $('.reviews__stage');
-  const reviewQuote = $('#review-quote');
-  const reviewName = $('#review-name');
-  const reviewDate = $('#review-date');
-  const reviewInitials = $('#review-initials');
-  const reviewCounter = $('#review-counter');
-  const reviewPrev = $('#review-prev');
-  const reviewNext = $('#review-next');
-  const reviewTabs = $$('.review-tab');
-  const reviews = [
-    {
-      name: 'Надежда С',
-      initials: 'НС',
-      theme: 'clay',
-      date: '29 мая 2026 · 2ГИС',
-      text: '«Впервые была на процедуре „Релакс головы“ — это такое наслаждение. Аромомасла и волшебные руки Светланы расслабляют и уносят в царство Морфея. За процедуру отдохнула, и все мысли вылетели из головы. Обязательно вернусь ещё!»'
-    },
-    {
-      name: 'Юлия Ладнюк',
-      initials: 'ЮЛ',
-      theme: 'honey',
-      date: '9 июня 2026 · 2ГИС',
-      text: '«Человек на своём месте, со своей философией. Подход мастера полностью соответствует слогану — бережно и нежно. Это не типовой массаж как в салонах „на потоке“, это индивидуальный подход и изучение каждого тела. Очень приятный интерьер, музыка и очень удобная кушетка».'
-    },
-    {
-      name: 'Юлия Решетникова',
-      initials: 'ЮР',
-      theme: 'sage',
-      date: '28 октября 2025 · 2ГИС',
-      text: '«У Светланы чудесные руки, от прикосновения которых ты просто улетаешь. Сходить расслабиться однозначно сюда».'
-    },
-    {
-      name: 'Наталья Колмакова',
-      initials: 'НК',
-      theme: 'plum',
-      date: '22 января 2025 · 2ГИС',
-      text: '«Такой тщательной, скрупулёзной работы и душевного отношения к клиентам, как у Светланы, ещё нужно поискать! После первого сеанса я спала как младенец, а каждый раз — ощущение, что тело как новое».'
-    },
-    {
-      name: 'Евгения Разживина',
-      initials: 'ЕР',
-      theme: 'clay',
-      date: '11 февраля 2026 · 2ГИС',
-      text: '«Иду на аромат и предвкушение блаженства... Массаж? Нет! Это настоящая терапия! Света, я многолетний и верный поклонник твоих волшебных ручек».'
-    },
-    {
-      name: 'Городской житель',
-      initials: 'ГЖ',
-      theme: 'honey',
-      date: '18 января 2026 · 2ГИС',
-      text: '«Ваше мастерство — это не просто массаж, это терапия тела и даже моего „я“. Спина в порядке, зажимы сняты, но эффект гораздо больше, чем снятый спазм или расслабление».'
-    },
-    {
-      name: 'Анна',
-      initials: 'А',
-      theme: 'sage',
-      date: '5 июня 2025 · 2ГИС',
-      text: '«Её нежные волшебные руки и волшебная энергетика подарили невероятное расслабление! Массаж лица и головы растопил весь стресс, а альгинатная маска — просто магия, лицо сияет!»'
-    }
-  ];
-  let reviewIndex = 0;
-  let reviewToken = 0;
-  let reviewAutoTimer = null;
-  let reviewHoverPaused = false;
-  let reviewPauseUntil = 0;
-
-  function formatReviewNumber(index) {
-    const total = String(reviews.length).padStart(2, '0');
-    return `${String(index + 1).padStart(2, '0')} / ${total}`;
-  }
-
-  function applyReview() {
-    const review = reviews[reviewIndex];
-    if (!review) return;
-    if (reviewQuote) reviewQuote.textContent = review.text;
-    if (reviewName) reviewName.textContent = review.name;
-    if (reviewDate) reviewDate.textContent = review.date;
-    if (reviewInitials) {
-      reviewInitials.textContent = review.initials;
-      reviewInitials.className = `avatar avatar--${review.theme}`;
-    }
-    if (reviewCounter) reviewCounter.textContent = formatReviewNumber(reviewIndex);
-    reviewTabs.forEach((tab) => {
-      const active = Number(tab.dataset.reviewIndex) === reviewIndex;
-      tab.classList.toggle('is-active', active);
-      tab.setAttribute('aria-pressed', String(active));
-    });
-  }
-
-  function showReview(index, animate = true) {
-    if (!reviews.length) return;
-    const nextIndex = ((index % reviews.length) + reviews.length) % reviews.length;
-    reviewIndex = nextIndex;
-    const token = ++reviewToken;
-    if (!reviewStage || !animate || prefersReduced()) {
-      if (reviewStage) reviewStage.classList.remove('is-swapping');
-      applyReview();
-      return;
-    }
-    reviewStage.classList.add('is-swapping');
-    window.setTimeout(() => {
-      if (token !== reviewToken) return;
-      applyReview();
-      reviewStage.classList.remove('is-swapping');
-    }, 220);
-  }
-
-  function pauseReviewAuto(ms = 14000) {
-    reviewPauseUntil = Date.now() + ms;
-  }
-
-  function stopReviewAuto() {
-    if (reviewAutoTimer) {
-      window.clearInterval(reviewAutoTimer);
-      reviewAutoTimer = null;
-    }
-  }
-
-  function startReviewAuto() {
-    stopReviewAuto();
-    if (!reviewQuote || prefersReduced()) return;
-    reviewAutoTimer = window.setInterval(() => {
-      if (document.hidden || reviewHoverPaused || Date.now() < reviewPauseUntil) return;
-      showReview(reviewIndex + 1, true);
-    }, 7000);
-  }
-
-  if (reviewQuote) {
-    applyReview();
-    reviewTabs.forEach((tab) => {
-      tab.addEventListener('click', () => {
-        pauseReviewAuto();
-        showReview(Number(tab.dataset.reviewIndex), true);
-      });
-    });
-    if (reviewPrev) {
-      reviewPrev.addEventListener('click', () => {
-        pauseReviewAuto();
-        showReview(reviewIndex - 1, true);
-      });
-    }
-    if (reviewNext) {
-      reviewNext.addEventListener('click', () => {
-        pauseReviewAuto();
-        showReview(reviewIndex + 1, true);
-      });
-    }
-    if (reviewStage) {
-      reviewStage.addEventListener('pointerenter', () => { reviewHoverPaused = true; });
-      reviewStage.addEventListener('pointerleave', () => { reviewHoverPaused = false; });
-      reviewStage.addEventListener('focusin', () => { reviewHoverPaused = true; });
-      reviewStage.addEventListener('focusout', () => { reviewHoverPaused = false; });
-    }
-    startReviewAuto();
-  }
-
-  if (typeof reducedMotion.addEventListener === 'function') {
-    reducedMotion.addEventListener('change', () => {
-      if (prefersReduced()) stopReviewAuto();
-      else startReviewAuto();
-    });
-  }
 
   const navSections = ['rituals', 'builder', 'master', 'gallery', 'reviews', 'contacts']
     .map((id) => document.getElementById(id))
