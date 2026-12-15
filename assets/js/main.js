@@ -220,6 +220,9 @@
       else el.textContent = formatCounter(target, decimals);
     };
     window.requestAnimationFrame(step);
+    window.setTimeout(() => {
+      el.textContent = formatCounter(target, decimals);
+    }, duration + 400);
   }
 
   const countEls = $$('[data-count]');
